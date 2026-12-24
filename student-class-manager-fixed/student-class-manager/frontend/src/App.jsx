@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from "react";
 import { Search, Plus, Users, AlertTriangle, Check, RotateCcw, Pencil, Trash2, X, CalendarDays, GraduationCap, PackagePlus, Image as ImageIcon } from "lucide-react";
 
@@ -20,6 +21,33 @@ async function request(path, options = {}) {
   if (!res.ok) throw new Error(data.error || data.errors?.join(", ") || "เกิดข้อผิดพลาด");
   return data;
 }
+
+async function uploadPhoto(file) {
+  const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
+
+  if (!cloudName || !uploadPreset) {
+    throw new Error("ยังไม่ได้ตั้งค่า Cloudinary");
+  }
+
+  const data = new FormData();
+  data.append("file", file);
+  data.append("upload_preset", uploadPreset);
+
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+    { method: "POST", body: data }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.error?.message || "อัปโหลดรูปไม่สำเร็จ");
+  }
+
+  return result.secure_url;
+}
+
 const dateText = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }) : "—";
 
 export default function App() {
@@ -35,6 +63,44 @@ export default function App() {
   const [packageForm, setPackageForm] = useState({ package_type: "8_sessions_1_month", renewal_mode: "restart" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState("");
+
+  function resetPhoto() {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview("");
+  }
+
+  function handlePhotoChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError("รองรับเฉพาะ JPG, PNG และ WebP");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("รูปภาพต้องมีขนาดไม่เกิน 5 MB");
+      e.target.value = "";
+      return;
+    }
+
+    resetPhoto();
+    setError("");
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+    e.target.value = "";
+  }
+
+  function clearPhoto() {
+    resetPhoto();
+    setForm((prev) => ({ ...prev, photo_url: "" }));
+  }
 
   async function load() {
     try {
@@ -68,32 +134,74 @@ export default function App() {
   ), [students, query]);
   const low = students.filter((s) => !s.unlimited && s.remaining_sessions <= 3).length;
 
-  function startAdd() { setEditing(null); setForm(blank); setPackageForm({ package_type: "8_sessions_1_month", renewal_mode: "restart" }); setModal(true); }
+  function startAdd() {
+    resetPhoto();
+    setEditing(null);
+    setForm(blank);
+    setPackageForm({ package_type: "8_sessions_1_month", renewal_mode: "restart" });
+    setModal(true);
+  }
+
   function startEdit(s) {
+    resetPhoto();
     setEditing(s);
     setForm({ first_name: s.first_name || "", last_name: s.last_name || "", nickname: s.nickname || "", age: s.age ?? "", photo_url: s.photo_url || "" });
     setModal(true);
   }
 
   async function save(e) {
-    e.preventDefault(); setBusy(true); setError("");
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+
     try {
-      const payload = { student: { ...form, age: form.age === "" ? null : Number(form.age) } };
+      let photoUrl = form.photo_url;
+
+      if (photoFile) {
+        photoUrl = await uploadPhoto(photoFile);
+      }
+
+      const payload = {
+        student: {
+          ...form,
+          age: form.age === "" ? null : Number(form.age),
+          photo_url: photoUrl,
+        },
+      };
+
       if (editing) {
-        await request(`/students/${editing.id}`, { method: "PATCH", body: JSON.stringify(payload) });
+        await request(`/students/${editing.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
       } else {
-        const created = await request("/students", { method: "POST", body: JSON.stringify(payload) });
+        const created = await request("/students", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+
         await request(`/students/${created.id}/packages`, {
           method: "POST",
-          body: JSON.stringify({ package_type: packageForm.package_type, renewal_mode: "restart" }),
+          body: JSON.stringify({
+            package_type: packageForm.package_type,
+            renewal_mode: "restart",
+          }),
         });
       }
-      setModal(false); await load();
+
+      resetPhoto();
+      setModal(false);
+      await load();
+
       if (editing) {
         const fresh = await request(`/students/${editing.id}`);
         await openStudent(fresh);
       }
-    } catch (e) { setError(e.message); } finally { setBusy(false); }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function checkIn(s) {
@@ -167,10 +275,65 @@ export default function App() {
       <footer>Classroom Student Manager <span>ข้อมูลบันทึกผ่าน PostgreSQL</span></footer>
     </main>
 
-    {modal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setModal(false)}><form className="modal" onSubmit={save}><div className="modal-head"><div><h2>{editing ? "แก้ไขข้อมูลนักเรียน" : "เพิ่มนักเรียนใหม่"}</h2><p>กรอกข้อมูลพื้นฐานและแพ็กเกจเริ่มต้น</p></div><button type="button" className="icon-btn" onClick={() => setModal(false)}><X/></button></div>
-      <div className="form-grid"><label>ชื่อ<input required value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} placeholder="ชื่อจริง"/></label><label>นามสกุล<input required value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} placeholder="นามสกุล"/></label><label>ชื่อเล่น<input value={form.nickname} onChange={(e) => setForm({ ...form, nickname: e.target.value })} placeholder="ชื่อเล่น"/></label><label>อายุ (ปี)<input min="0" type="number" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })}/></label><label className="full-field">ลิงก์รูปโปรไฟล์<input type="url" value={form.photo_url} onChange={(e) => setForm({ ...form, photo_url: e.target.value })} placeholder="https://..."/><small>ใส่ URL รูปภาพที่เปิดดูได้สาธารณะ</small></label>
+    {modal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && (resetPhoto(), setModal(false))}><form className="modal" onSubmit={save}><div className="modal-head"><div><h2>{editing ? "แก้ไขข้อมูลนักเรียน" : "เพิ่มนักเรียนใหม่"}</h2><p>กรอกข้อมูลพื้นฐานและแพ็กเกจเริ่มต้น</p></div><button type="button" className="icon-btn" onClick={() => { resetPhoto(); setModal(false); }}><X/></button></div>
+      <div className="form-grid"><label>ชื่อ<input required value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} placeholder="ชื่อจริง"/></label><label>นามสกุล<input required value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} placeholder="นามสกุล"/></label><label>ชื่อเล่น<input value={form.nickname} onChange={(e) => setForm({ ...form, nickname: e.target.value })} placeholder="ชื่อเล่น"/></label><label>อายุ (ปี)<input min="0" type="number" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })}/></label>
+
+        <div className="full-field">
+          <label>รูปโปรไฟล์นักเรียน</label>
+          <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 8 }}>
+            <div className="avatar large">
+              {(photoPreview || form.photo_url) ? (
+                <img src={photoPreview || form.photo_url} alt="Preview" />
+              ) : (
+                <ImageIcon size={28} />
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="student-photo"
+                className="secondary"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "10px 14px",
+                  borderRadius: 8,
+                  cursor: "pointer",
+                }}
+              >
+                <ImageIcon size={16} />
+                เลือกรูปจากเครื่อง
+              </label>
+
+              <input
+                id="student-photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                onChange={handlePhotoChange}
+              />
+
+              <small style={{ display: "block", marginTop: 6 }}>
+                JPG, PNG, WebP ไม่เกิน 5 MB
+              </small>
+
+              {(photoPreview || form.photo_url) && (
+                <button
+                  type="button"
+                  className="photo-remove"
+                  onClick={clearPhoto}
+                  style={{ marginTop: 6 }}
+                >
+                  <Trash2 size={13} /> ลบรูป
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
       {!editing && <label className="full-field">แพ็กเกจเริ่มต้น<select value={packageForm.package_type} onChange={(e) => setPackageForm({ ...packageForm, package_type: e.target.value })}>{PACKAGE_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}</div>
-      <div className="modal-actions"><button type="button" className="secondary" onClick={() => setModal(false)}>ยกเลิก</button><button className="primary" disabled={busy}>{busy ? "กำลังบันทึก..." : "บันทึกข้อมูล"}</button></div></form></div>}
+      <div className="modal-actions"><button type="button" className="secondary" onClick={() => { resetPhoto(); setModal(false); }}>ยกเลิก</button><button className="primary" disabled={busy}>{busy ? (photoFile ? "กำลังอัปโหลดรูป..." : "กำลังบันทึก...") : "บันทึกข้อมูล"}</button></div></form></div>}
 
     {packageModal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setPackageModal(false)}><form className="modal" onSubmit={renewPackage}><div className="modal-head"><div><h2>ซื้อ / ต่อแพ็กเกจ</h2><p>{selectedFresh?.first_name} {selectedFresh?.last_name}</p></div><button type="button" className="icon-btn" onClick={() => setPackageModal(false)}><X/></button></div>
       <div className="form-grid"><label className="full-field">แพ็กเกจใหม่<select value={packageForm.package_type} onChange={(e) => setPackageForm({ ...packageForm, package_type: e.target.value })}>{PACKAGE_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><label className="full-field">วิธีต่อแพ็กเกจ<select value={packageForm.renewal_mode} onChange={(e) => setPackageForm({ ...packageForm, renewal_mode: e.target.value })}><option value="restart">เริ่มใหม่ (ไม่สะสมของเดิม)</option><option value="accumulate">สะสมจากแพ็กเกจเดิม</option></select></label></div>
