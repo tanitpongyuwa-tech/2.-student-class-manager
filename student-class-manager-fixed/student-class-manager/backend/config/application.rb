@@ -16,7 +16,7 @@ module StudentClassManager
     config.api_only = true
     config.middleware.insert_before 0, Rack::Cors do
       allow do
-        origins "http://localhost:5173"
+        origins ENV.fetch("FRONTEND_ORIGIN", "http://localhost:5173")
         resource "*", headers: :any, methods: [:get, :post, :patch, :put, :delete, :options]
       end
     end
