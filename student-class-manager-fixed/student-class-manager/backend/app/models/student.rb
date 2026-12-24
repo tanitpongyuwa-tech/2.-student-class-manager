@@ -5,6 +5,7 @@ class Student < ApplicationRecord
   validates :first_name, :last_name, presence: true
   validates :age, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
   validates :remaining_sessions, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+  validates :status, inclusion: { in: %w[active inactive] }
 
   def current_package
     student_packages.where(status: "active").where("starts_on <= ?", Date.current)

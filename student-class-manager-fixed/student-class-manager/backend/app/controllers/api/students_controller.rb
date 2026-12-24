@@ -36,6 +36,10 @@ module Api
     end
 
     def check_in
+      if @student.status == "inactive"
+        render json: { error: "นักเรียนถูกปิดใช้งาน ไม่สามารถเช็กชื่อได้" }, status: :unprocessable_entity
+        return
+      end
       attendance = nil
       @student.with_lock do
         package = @student.current_package
@@ -68,7 +72,8 @@ module Api
     end
 
     def student_params
-      params.require(:student).permit(:first_name, :last_name, :nickname, :photo_url, :age, :remaining_sessions)
+      params.require(:student).permit(:first_name, :last_name, :nickname, :photo_url, :age, :remaining_sessions, :school, :guardian_phone, :notes, :status)
     end
+
   end
 end
