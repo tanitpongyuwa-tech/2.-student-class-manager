@@ -130,10 +130,14 @@ export default function App() {
     ), [students, search]
   );
 
-  const lowSessions = students.filter(s => Number(s.remaining_sessions) <= 2).length;
-  const totalSessions = students.reduce(
-    (sum, s) => sum + Number(s.remaining_sessions || 0), 0
-  );
+  const lowSessions = students.filter(s => {
+    const n = Number(s.remaining_sessions);
+    return n >= 1 && n <= 2;
+  }).length;
+  
+  const exhaustedSessions = students.filter(
+    s => Number(s.remaining_sessions) <= 0
+  ).length;
 
   return (
     <main className="app-shell">
@@ -201,34 +205,34 @@ export default function App() {
           <div className="banner-decoration"><GraduationCap size={105} /></div>
         </section>
 
-        <section className="stats-grid">
-          <div className="stat-card">
-            <div className="stat-top">
-              <span>นักเรียนทั้งหมด</span>
-              <div className="stat-icon purple"><Users size={20} /></div>
-            </div>
-            <strong>{students.length}</strong>
-            <small>คนในระบบ</small>
+       <section className="stats-grid">
+        <div className="stat-card">
+          <div className="stat-top">
+            <span>นักเรียนทั้งหมด</span>
+            <div className="stat-icon purple"><Users size={20} /></div>
           </div>
-
-          <div className="stat-card">
-            <div className="stat-top">
-              <span>ครั้งเรียนคงเหลือ</span>
-              <div className="stat-icon blue"><BookOpen size={20} /></div>
-            </div>
-            <strong>{totalSessions}</strong>
-            <small>รวมทุกคอร์ส</small>
+          <strong>{students.length}</strong>
+          <small>คนในระบบ</small>
+        </div>
+      
+        <div className="stat-card">
+          <div className="stat-top">
+            <span>ใกล้หมดคอร์ส</span>
+            <div className="stat-icon orange"><AlertCircle size={20} /></div>
           </div>
-
-          <div className="stat-card">
-            <div className="stat-top">
-              <span>ใกล้หมดคอร์ส</span>
-              <div className="stat-icon orange"><AlertCircle size={20} /></div>
-            </div>
-            <strong>{lowSessions}</strong>
-            <small>เหลือไม่เกิน 2 ครั้ง</small>
+          <strong>{lowSessions}</strong>
+          <small>เหลือ 1–2 ครั้ง</small>
+        </div>
+      
+        <div className="stat-card">
+          <div className="stat-top">
+            <span>หมดคอร์สแล้ว</span>
+            <div className="stat-icon blue"><BookOpen size={20} /></div>
           </div>
-        </section>
+          <strong>{exhaustedSessions}</strong>
+          <small>เหลือ 0 ครั้ง</small>
+        </div>
+      </section>
 
         <section className="student-panel">
           <div className="panel-heading">
