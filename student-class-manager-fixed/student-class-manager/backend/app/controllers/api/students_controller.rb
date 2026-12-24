@@ -1,33 +1,74 @@
 module Api
   class StudentsController < ApplicationController
-    before_action :set_student, only: [:show, :update, :destroy, :check_in, :attendances]
-    def index; render json: Student.order(:first_name, :last_name); end
-    def show; render json: @student; end
+    before_action :set_student, only: %i[show update destroy check_in attendances]
+
+    def index
+      render json: Student.includes(:student_packages).order(:first_name, :last_name)
+    end
+
+    def show
+      render json: @student
+    end
+
     def create
       student = Student.new(student_params)
-      if student.save; render json: student, status: :created
-      else; render json: { errors: student.errors.full_messages }, status: :unprocessable_entity; end
+      if student.save
+        render json: student, status: :created
+      else
+        render json: { errors: student.errors.full_messages }, status: :unprocessable_entity
+      end
     end
+
     def update
-      if @student.update(student_params); render json: @student
-      else; render json: { errors: @student.errors.full_messages }, status: :unprocessable_entity; end
+      if @student.update(student_params)
+        render json: @student
+      else
+        render json: { errors: @student.errors.full_messages }, status: :unprocessable_entity
+      end
     end
-    def destroy; @student.destroy!; head :no_content; end
+
+    def destroy
+      if @student.destroy
+        head :no_content
+      else
+        render json: { error: @student.errors.full_messages.join(", ") }, status: :unprocessable_entity
+      end
+    end
+
     def check_in
       attendance = nil
       @student.with_lock do
-        if @student.remaining_sessions <= 0
+        package = @student.current_package
+        if package.nil?
+          render json: { error: "ไม่มีแพ็กเกจที่ใช้งานอยู่ หรือแพ็กเกจหมดอายุแล้ว" }, status: :unprocessable_entity
+          return
+        end
+        deducted = package.unlimited? ? 0 : 1
+        if !package.unlimited? && package.remaining_sessions.to_i <= 0
           render json: { error: "ไม่มีครั้งเรียนคงเหลือ" }, status: :unprocessable_entity
           return
         end
-        @student.decrement!(:remaining_sessions)
-        attendance = @student.attendances.create!(sessions_deducted: 1, attended_at: Time.current)
+        package.decrement!(:remaining_sessions) if deducted == 1
+        @student.update!(remaining_sessions: package.unlimited? ? 0 : package.remaining_sessions)
+        attendance = @student.attendances.create!(student_package: package, sessions_deducted: deducted, attended_at: Time.current)
       end
       render json: { student: @student.reload, attendance: attendance }, status: :created
     end
-    def attendances; render json: @student.attendances.order(attended_at: :desc); end
+
+    def attendances
+      render json: @student.attendances.includes(:student_package).order(attended_at: :desc).map { |a|
+        a.as_json.merge("package_label" => a.student_package&.label)
+      }
+    end
+
     private
-    def set_student; @student = Student.find(params[:id]); end
-    def student_params; params.require(:student).permit(:first_name, :last_name, :age, :remaining_sessions); end
+
+    def set_student
+      @student = Student.find(params[:id])
+    end
+
+    def student_params
+      params.require(:student).permit(:first_name, :last_name, :nickname, :photo_url, :age, :remaining_sessions)
+    end
   end
 end

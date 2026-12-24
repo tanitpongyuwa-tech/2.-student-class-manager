@@ -4,6 +4,7 @@ Rails.application.routes.draw do
     resources :students do
       post :check_in, on: :member
       get :attendances, on: :member
+      resources :packages, only: %i[index create], controller: "student_packages"
     end
     post "/attendances/:id/undo", to: "attendances#undo"
   end

@@ -1,382 +1,180 @@
-
-import { useEffect, useMemo, useState } from "react";
-import {
-  Users, Plus, Search, Check, Trash2, GraduationCap,
-  AlertCircle, Sparkles, BookOpen, UserPlus, Loader2,
-  CalendarDays, X, CheckCircle2
-} from "lucide-react";
-import "./style.css";
+import React, { useEffect, useMemo, useState } from "react";
+import { Search, Plus, Users, AlertTriangle, Check, RotateCcw, Pencil, Trash2, X, CalendarDays, GraduationCap, PackagePlus, Image as ImageIcon } from "lucide-react";
 
 const API = (import.meta.env.VITE_API_URL || "http://localhost:3000/api").replace(/\/$/, "");
+const PACKAGE_OPTIONS = [
+  ["8_sessions_1_month", "8 ครั้ง / 1 เดือน"],
+  ["24_sessions_3_months", "24 ครั้ง / 3 เดือน"],
+  ["unlimited_1_month", "ไม่จำกัด / 1 เดือน"],
+  ["unlimited_3_months", "ไม่จำกัด / 3 เดือน"],
+];
+const blank = { first_name: "", last_name: "", nickname: "", age: "", photo_url: "" };
+
+async function request(path, options = {}) {
+  const res = await fetch(`${API}${path}`, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.errors?.join(", ") || "เกิดข้อผิดพลาด");
+  return data;
+}
+const dateText = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" }) : "—";
 
 export default function App() {
   const [students, setStudents] = useState([]);
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [packages, setPackages] = useState([]);
+  const [modal, setModal] = useState(false);
+  const [packageModal, setPackageModal] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(blank);
+  const [packageForm, setPackageForm] = useState({ package_type: "8_sessions_1_month", renewal_mode: "restart" });
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [checking, setChecking] = useState([]);
-  const [deleting, setDeleting] = useState([]);
-  const [showForm, setShowForm] = useState(false);
-
-  const [form, setForm] = useState({
-    first_name: "",
-    last_name: "",
-    age: "",
-    remaining_sessions: 10
-  });
-
-  async function req(path, opts = {}) {
-    const r = await fetch(API + path, {
-      headers: { "Content-Type": "application/json" },
-      ...opts
-    });
-    const d = r.status === 204 ? null : await r.json();
-    if (!r.ok) throw Error(d?.error || d?.errors?.join(", ") || "Request failed");
-    return d;
-  }
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     try {
-      setStudents(await req("/students"));
+      const data = await request("/students");
+      setStudents(data);
       setError("");
+      if (selected) {
+        const fresh = data.find((s) => s.id === selected.id);
+        if (fresh) setSelected(fresh);
+      }
     } catch (e) {
-      setError("โหลดข้อมูลไม่สำเร็จ: " + e.message);
-    } finally {
-      setLoading(false);
+      setError(`${e.message} — ตรวจสอบว่า Rails API และ PostgreSQL ทำงานอยู่`);
     }
   }
+  useEffect(() => { load(); }, []);
 
-  useEffect(() => {
-    load();
-  }, []);
-
-  function notify(message) {
-    setSuccess(message);
-    setTimeout(() => setSuccess(""), 3000);
-  }
-
-  async function add(e) {
-    e.preventDefault();
-    if (saving) return;
-
-    setSaving(true);
-    setError("");
-
+  async function openStudent(student) {
+    setSelected(student);
     try {
-      await req("/students", {
-        method: "POST",
-        body: JSON.stringify({
-          student: {
-            ...form,
-            age: form.age || null,
-            remaining_sessions: Number(form.remaining_sessions)
-          }
-        })
-      });
-
-      setForm({
-        first_name: "",
-        last_name: "",
-        age: "",
-        remaining_sessions: 10
-      });
-      setShowForm(false);
-      await load();
-      notify("เพิ่มนักเรียนเรียบร้อยแล้ว");
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setSaving(false);
-    }
+      const [attendances, packageHistory] = await Promise.all([
+        request(`/students/${student.id}/attendances`),
+        request(`/students/${student.id}/packages`),
+      ]);
+      setHistory(attendances);
+      setPackages(packageHistory);
+    } catch (e) { setError(e.message); }
   }
 
-  async function check(id) {
-    if (checking.includes(id)) return;
+  const filtered = useMemo(() => students.filter((s) =>
+    `${s.first_name} ${s.last_name} ${s.nickname || ""}`.toLowerCase().includes(query.toLowerCase())
+  ), [students, query]);
+  const low = students.filter((s) => !s.unlimited && s.remaining_sessions <= 3).length;
 
-    setChecking(prev => [...prev, id]);
-    setError("");
+  function startAdd() { setEditing(null); setForm(blank); setPackageForm({ package_type: "8_sessions_1_month", renewal_mode: "restart" }); setModal(true); }
+  function startEdit(s) {
+    setEditing(s);
+    setForm({ first_name: s.first_name || "", last_name: s.last_name || "", nickname: s.nickname || "", age: s.age ?? "", photo_url: s.photo_url || "" });
+    setModal(true);
+  }
 
+  async function save(e) {
+    e.preventDefault(); setBusy(true); setError("");
     try {
-      await req(`/students/${id}/check_in`, { method: "POST" });
-      await load();
-      notify("เช็กชื่อเรียบร้อย หักครั้งเรียนแล้ว");
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setChecking(prev => prev.filter(x => x !== id));
-    }
+      const payload = { student: { ...form, age: form.age === "" ? null : Number(form.age) } };
+      if (editing) {
+        await request(`/students/${editing.id}`, { method: "PATCH", body: JSON.stringify(payload) });
+      } else {
+        const created = await request("/students", { method: "POST", body: JSON.stringify(payload) });
+        await request(`/students/${created.id}/packages`, {
+          method: "POST",
+          body: JSON.stringify({ package_type: packageForm.package_type, renewal_mode: "restart" }),
+        });
+      }
+      setModal(false); await load();
+      if (editing) {
+        const fresh = await request(`/students/${editing.id}`);
+        await openStudent(fresh);
+      }
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
 
-  async function del(id) {
-    if (!confirm("ต้องการลบนักเรียนคนนี้ใช่ไหม?")) return;
+  async function checkIn(s) {
+    const detail = s.unlimited ? "บันทึกการเข้าเรียน (แพ็กเกจไม่จำกัด)" : "บันทึกการเข้าเรียนและหัก 1 ครั้ง";
+    if (!confirm(`ยืนยันเช็กชื่อ ${s.first_name} ${s.last_name}?\n${detail}`)) return;
+    try { await request(`/students/${s.id}/check_in`, { method: "POST" }); await load(); await openStudent(await request(`/students/${s.id}`)); }
+    catch (e) { setError(e.message); }
+  }
 
-    setDeleting(prev => [...prev, id]);
+  async function undo(s, attendance) {
+    if (!confirm("ยกเลิกการเช็กชื่อครั้งนี้ใช่ไหม? ระบบจะเก็บประวัติไว้และคืนครั้งเรียนถ้ามีการหัก")) return;
+    try { await request(`/attendances/${attendance.id}/undo`, { method: "POST" }); await load(); await openStudent(await request(`/students/${s.id}`)); }
+    catch (e) { setError(e.message); }
+  }
+
+  async function renewPackage(e) {
+    e.preventDefault(); if (!selected) return;
+    setBusy(true); setError("");
     try {
-      await req(`/students/${id}`, { method: "DELETE" });
-      await load();
-      notify("ลบนักเรียนเรียบร้อยแล้ว");
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setDeleting(prev => prev.filter(x => x !== id));
-    }
+      await request(`/students/${selected.id}/packages`, { method: "POST", body: JSON.stringify(packageForm) });
+      setPackageModal(false); await load(); await openStudent(await request(`/students/${selected.id}`));
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
 
-  const list = useMemo(() =>
-    students.filter(s =>
-      `${s.first_name} ${s.last_name}`.toLowerCase().includes(search.toLowerCase())
-    ), [students, search]
-  );
+  async function remove(s) {
+    if (!confirm(`ลบนักเรียน ${s.first_name} ${s.last_name}?\nระบบจะไม่อนุญาตให้ลบหากมีประวัติการเข้าเรียนหรือแพ็กเกจ`)) return;
+    try { await request(`/students/${s.id}`, { method: "DELETE" }); setSelected(null); setHistory([]); setPackages([]); await load(); }
+    catch (e) { setError(e.message); }
+  }
 
-  const lowSessions = students.filter(s => {
-    const n = Number(s.remaining_sessions);
-    return n >= 1 && n <= 2;
-  }).length;
-  
-  const exhaustedSessions = students.filter(
-    s => Number(s.remaining_sessions) <= 0
-  ).length;
+  const selectedFresh = selected ? (students.find((s) => s.id === selected.id) || selected) : null;
+  const currentPackage = selectedFresh?.current_package;
 
-  return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon"><GraduationCap size={25} /></div>
-          <div>
-            <strong>Classroom</strong>
-            <span>MANAGEMENT</span>
-          </div>
-        </div>
-
-        <div className="side-label">MENU</div>
-        <div className="side-link active">
-          <Users size={19} /> นักเรียนทั้งหมด
-        </div>
-        <div className="side-note">
-          <Sparkles size={17} />
-          <div>
-            <strong>จัดการคลาสของคุณ</strong>
-            <p>ทุกอย่างเกี่ยวกับนักเรียน อยู่ในที่เดียว</p>
-          </div>
-        </div>
-        <div className="sidebar-bottom">
-          <span className="online-dot" /> ระบบพร้อมใช้งาน
-        </div>
-      </aside>
-
-      <section className="main-content">
-        <header className="topbar">
-          <div>
-            <div className="breadcrumb">Workspace / Students</div>
-            <h1>จัดการนักเรียน</h1>
-            <p>ติดตามข้อมูลและจัดการการเข้าเรียนของนักเรียน</p>
-          </div>
-          <div className="today">
-            <CalendarDays size={17} />
-            {new Date().toLocaleDateString("th-TH", {
-              day: "numeric", month: "long", year: "numeric"
-            })}
-          </div>
-        </header>
-
-        {error && (
-          <div className="alert error-alert">
-            <AlertCircle size={19} />
-            <span>{error}</span>
-            <button onClick={() => setError("")}><X size={17} /></button>
-          </div>
-        )}
-
-        {success && (
-          <div className="alert success-alert">
-            <CheckCircle2 size={19} />
-            {success}
-          </div>
-        )}
-
-        <section className="welcome-banner">
-          <div className="welcome-text">
-            <span className="eyebrow">YOUR CLASS OVERVIEW</span>
-            <h2>ดูแลคลาสให้เป็นเรื่องง่าย ✨</h2>
-            <p>จัดการรายชื่อนักเรียนและเช็กชื่อได้ในไม่กี่คลิก</p>
-          </div>
-          <div className="banner-decoration"><GraduationCap size={105} /></div>
-        </section>
-
-       <section className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>นักเรียนทั้งหมด</span>
-            <div className="stat-icon purple"><Users size={20} /></div>
-          </div>
-          <strong>{students.length}</strong>
-          <small>คนในระบบ</small>
-        </div>
-      
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>ใกล้หมดคอร์ส</span>
-            <div className="stat-icon orange"><AlertCircle size={20} /></div>
-          </div>
-          <strong>{lowSessions}</strong>
-          <small>เหลือ 1–2 ครั้ง</small>
-        </div>
-      
-        <div className="stat-card">
-          <div className="stat-top">
-            <span>หมดคอร์สแล้ว</span>
-            <div className="stat-icon blue"><BookOpen size={20} /></div>
-          </div>
-          <strong>{exhaustedSessions}</strong>
-          <small>เหลือ 0 ครั้ง</small>
-        </div>
+  return <div className="shell">
+    <aside className="sidebar"><div className="brand"><div className="brand-icon"><GraduationCap size={22}/></div><div><b>Classroom</b><small>STUDENT MANAGER</small></div></div><div className="side-label">เมนูหลัก</div><div className="nav active"><Users size={18}/> นักเรียน</div><div className="side-note">จัดการรายชื่อ แพ็กเกจ และประวัติการเข้าเรียน</div><div className="sidebar-bottom">Personal workspace</div></aside>
+    <main className="main">
+      <header className="topbar"><div><div className="eyebrow">CLASS MANAGEMENT</div><h1>จัดการนักเรียน</h1><p>ดูแลรายชื่อ เช็กชื่อ และติดตามแพ็กเกจเรียน</p></div><button className="primary" onClick={startAdd}><Plus size={18}/> เพิ่มนักเรียน</button></header>
+      {error && <div className="error"><AlertTriangle size={17}/>{error}<button onClick={() => setError("")}><X size={16}/></button></div>}
+      <section className="stats">
+        <div className="stat"><div className="stat-icon blue"><Users/></div><div><span>นักเรียนทั้งหมด</span><strong>{students.length}</strong><small>คน</small></div></div>
+        <div className="stat"><div className="stat-icon orange"><AlertTriangle/></div><div><span>ใกล้หมดคอร์ส</span><strong>{low}</strong><small>เหลือไม่เกิน 3 ครั้ง</small></div></div>
+        <div className="stat"><div className="stat-icon green"><Check/></div><div><span>พร้อมเข้าเรียน</span><strong>{students.filter((s) => s.unlimited || s.remaining_sessions > 0).length}</strong><small>คน</small></div></div>
       </section>
-
-        <section className="student-panel">
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">STUDENT DIRECTORY</span>
-              <h2>รายชื่อนักเรียน</h2>
-              <p>เลือกนักเรียนเพื่อเช็กชื่อเข้าเรียน</p>
-            </div>
-            <button className="primary-btn" onClick={() => setShowForm(!showForm)}>
-              {showForm ? <X size={18} /> : <UserPlus size={18} />}
-              {showForm ? "ปิดฟอร์ม" : "เพิ่มนักเรียน"}
-            </button>
+      <div className="content-grid">
+        <section className="panel roster">
+          <div className="panel-head"><div><h2>รายชื่อนักเรียน</h2><p>เลือกนักเรียนเพื่อดูประวัติหรือเช็กชื่อ</p></div><span className="count">{filtered.length} คน</span></div>
+          <label className="search"><Search size={18}/><input placeholder="ค้นหาชื่อ ชื่อเล่น หรือนามสกุล..." value={query} onChange={(e) => setQuery(e.target.value)}/></label>
+          <div className="student-list">
+            {filtered.map((s) => <button key={s.id} className={`student-row ${selected?.id === s.id ? "chosen" : ""}`} onClick={() => openStudent(s)}>
+              <div className="avatar">{s.photo_url ? <img src={s.photo_url} alt=""/> : <>{s.first_name?.[0]}{s.last_name?.[0]}</>}</div>
+              <div className="student-name"><b>{s.nickname ? `${s.nickname} (${s.first_name} ${s.last_name})` : `${s.first_name} ${s.last_name}`}</b><small>{s.age ? `อายุ ${s.age} ปี` : "ไม่ระบุอายุ"}</small></div>
+              <span className={`pill ${s.unlimited ? "green" : s.remaining_sessions === 0 ? "red" : s.remaining_sessions <= 3 ? "yellow" : "green"}`}>{s.unlimited ? "Unlimited" : `${s.remaining_sessions} ครั้ง`}</span>
+            </button>)}
+            {filtered.length === 0 && <div className="empty"><Users size={28}/><b>ยังไม่มีรายชื่อนักเรียน</b><span>เพิ่มนักเรียนคนแรกเพื่อเริ่มใช้งาน</span></div>}
           </div>
-
-          {showForm && (
-            <form className="add-form" onSubmit={add}>
-              <div className="form-title">
-                <div className="stat-icon purple"><UserPlus size={19} /></div>
-                <div>
-                  <strong>เพิ่มนักเรียนใหม่</strong>
-                  <p>กรอกข้อมูลนักเรียนให้ครบถ้วน</p>
-                </div>
-              </div>
-
-              <div className="form-grid">
-                <label>
-                  ชื่อ
-                  <input required value={form.first_name}
-                    placeholder="ชื่อจริง"
-                    onChange={e => setForm({ ...form, first_name: e.target.value })} />
-                </label>
-                <label>
-                  นามสกุล
-                  <input required value={form.last_name}
-                    placeholder="นามสกุล"
-                    onChange={e => setForm({ ...form, last_name: e.target.value })} />
-                </label>
-                <label>
-                  อายุ
-                  <input type="number" min="1" value={form.age}
-                    placeholder="อายุ (ปี)"
-                    onChange={e => setForm({ ...form, age: e.target.value })} />
-                </label>
-                <label>
-                  จำนวนครั้งเรียน
-                  <input required type="number" min="0"
-                    value={form.remaining_sessions}
-                    onChange={e => setForm({ ...form, remaining_sessions: e.target.value })} />
-                </label>
-              </div>
-
-              <div className="form-actions">
-                <button type="button" className="secondary-btn"
-                  onClick={() => setShowForm(false)}>ยกเลิก</button>
-                <button className="primary-btn" disabled={saving}>
-                  {saving ? <Loader2 className="spin" size={18} /> : <Plus size={18} />}
-                  {saving ? "กำลังบันทึก..." : "บันทึกนักเรียน"}
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="toolbar">
-            <div className="search-box">
-              <Search size={19} />
-              <input placeholder="ค้นหาชื่อหรือนามสกุล..."
-                value={search} onChange={e => setSearch(e.target.value)} />
-              {search && <button onClick={() => setSearch("")}><X size={16} /></button>}
-            </div>
-            <span className="result-count">{list.length} คน</span>
-          </div>
-
-          {loading ? (
-            <div className="empty-state">
-              <Loader2 className="spin" size={30} />
-              <p>กำลังโหลดข้อมูล...</p>
-            </div>
-          ) : list.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-icon"><Users size={30} /></div>
-              <strong>{search ? "ไม่พบชื่อนักเรียน" : "ยังไม่มีนักเรียนในระบบ"}</strong>
-              <p>{search ? "ลองค้นหาด้วยชื่ออื่น" : "เริ่มต้นด้วยการเพิ่มนักเรียนคนแรกของคุณ"}</p>
-              {!search && <button className="primary-btn" onClick={() => setShowForm(true)}>
-                <Plus size={18} /> เพิ่มนักเรียน
-              </button>}
-            </div>
-          ) : (
-            <div className="student-list">
-              {list.map((s, index) => {
-                const remaining = Number(s.remaining_sessions);
-                const isLow = remaining <= 2;
-                const isChecking = checking.includes(s.id);
-                const isDeleting = deleting.includes(s.id);
-
-                return (
-                  <article className="student-row" key={s.id}>
-                    <div className="student-avatar">
-                      {(s.first_name || "?").charAt(0)}
-                    </div>
-
-                    <div className="student-info">
-                      <strong>{s.first_name} {s.last_name}</strong>
-                      <span>{s.age ? `${s.age} ปี` : "ไม่ระบุอายุ"} · นักเรียน #{index + 1}</span>
-                    </div>
-
-                    <div className="session-info">
-                      <div className="session-number">
-                        <strong>{remaining}</strong>
-                        <span>ครั้ง</span>
-                      </div>
-                      <div className="session-track">
-                        <div className={`session-fill ${isLow ? "low" : ""}`}
-                          style={{ width: `${Math.min(100, remaining / 10 * 100)}%` }} />
-                      </div>
-                      <small className={isLow ? "low-text" : ""}>
-                        {remaining <= 0 ? "หมดคอร์ส" : isLow ? "ใกล้หมดคอร์ส" : "คงเหลือ"}
-                      </small>
-                    </div>
-
-                    <div className="student-actions">
-                      <button className="check-btn"
-                        disabled={remaining <= 0 || isChecking || isDeleting}
-                        onClick={() => check(s.id)}>
-                        {isChecking ? <Loader2 className="spin" size={17} /> : <Check size={18} />}
-                        {isChecking ? "กำลังเช็ก..." : "เช็กชื่อ"}
-                      </button>
-                      <button className="delete-btn" title="ลบนักเรียน"
-                        disabled={isDeleting || isChecking}
-                        onClick={() => del(s.id)}>
-                        {isDeleting ? <Loader2 className="spin" size={17} /> : <Trash2 size={17} />}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
         </section>
-
-        <footer className="footer">
-          <span>CLASSROOM MANAGEMENT</span>
-          <span>Made for your class ✦</span>
-        </footer>
-      </section>
+        <section className="panel detail">
+          {!selectedFresh ? <div className="empty detail-empty"><div className="empty-icon"><GraduationCap size={30}/></div><h2>เลือกนักเรียน</h2><p>เลือกชื่อจากรายการด้านซ้ายเพื่อดูข้อมูลและประวัติการเข้าเรียน</p></div> : <>
+            <div className="panel-head"><div className="profile-heading"><div className="avatar large">{selectedFresh.photo_url ? <img src={selectedFresh.photo_url} alt=""/> : <>{selectedFresh.first_name?.[0]}{selectedFresh.last_name?.[0]}</>}</div><div><div className="eyebrow">STUDENT PROFILE</div><h2>{selectedFresh.nickname ? `${selectedFresh.nickname} · ` : ""}{selectedFresh.first_name} {selectedFresh.last_name}</h2><p>{selectedFresh.age ? `อายุ ${selectedFresh.age} ปี` : "ไม่ระบุอายุ"}</p></div></div><button className="icon-btn" title="แก้ไขข้อมูล" onClick={() => startEdit(selectedFresh)}><Pencil size={17}/></button></div>
+            <div className="balance"><span>แพ็กเกจปัจจุบัน</span><div><strong className="package-title">{selectedFresh.package_label || "ยังไม่มีแพ็กเกจ"}</strong></div><div className="package-dates"><span>เริ่ม {dateText(currentPackage?.starts_on)}</span><span>หมดอายุ {dateText(currentPackage?.expires_on)}</span></div><div className="balance-count"><strong>{selectedFresh.unlimited ? "∞" : selectedFresh.remaining_sessions}</strong><small>{selectedFresh.unlimited ? "เข้าเรียนไม่จำกัด" : "ครั้งคงเหลือ"}</small></div>{!selectedFresh.unlimited && <div className="progress"><i style={{ width: `${Math.min(100, (selectedFresh.remaining_sessions / Math.max(1, currentPackage?.total_sessions || 8)) * 100)}%` }}/></div>}</div>
+            <button className="checkin" disabled={!selectedFresh.unlimited && selectedFresh.remaining_sessions <= 0} onClick={() => checkIn(selectedFresh)}><Check size={18}/> เช็กชื่อเข้าเรียน <span>{selectedFresh.unlimited ? "ไม่หักครั้งเรียน" : "หัก 1 ครั้ง"}</span></button>
+            <button className="renew-button" onClick={() => { setPackageForm({ package_type: "8_sessions_1_month", renewal_mode: "restart" }); setPackageModal(true); }}><PackagePlus size={17}/> ซื้อ / ต่อแพ็กเกจ</button>
+            <div className="history-head"><h3>ประวัติการเข้าเรียน</h3><span>{history.filter((a) => !a.voided_at).length} ครั้ง</span></div>
+            <div className="history-list">{history.length === 0 ? <div className="muted">ยังไม่มีประวัติการเข้าเรียน</div> : history.map((a) => <div className={`history-row ${a.voided_at ? "voided" : ""}`} key={a.id}><div className="history-icon"><CalendarDays size={17}/></div><div className="history-text"><b>{new Date(a.attended_at).toLocaleDateString("th-TH", { year: "numeric", month: "short", day: "numeric" })}</b><small>{new Date(a.attended_at).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} · {a.package_label || "แพ็กเกจเดิม"}</small></div>{a.voided_at ? <span className="pill gray">ยกเลิกแล้ว</span> : <button className="undo" onClick={() => undo(selectedFresh, a)}><RotateCcw size={14}/> Undo</button>}</div>)}</div>
+            <div className="history-head"><h3>ประวัติแพ็กเกจ</h3><span>{packages.length} รายการ</span></div>
+            <div className="history-list">{packages.length === 0 ? <div className="muted">ยังไม่มีประวัติแพ็กเกจ</div> : packages.map((p) => <div className="history-row" key={p.id}><div className="history-icon"><PackagePlus size={17}/></div><div className="history-text"><b>{PACKAGE_OPTIONS.find(([key]) => key === p.package_type)?.[1] || "แพ็กเกจเดิม"}</b><small>{dateText(p.starts_on)} – {dateText(p.expires_on)} · {p.status === "active" ? "ใช้งาน" : p.status === "replaced" ? "ถูกแทนที่" : "หมดอายุ"}</small></div><span className="pill gray">{p.total_sessions == null ? "∞" : `${p.remaining_sessions}/${p.total_sessions}`}</span></div>)}</div>
+            <button className="delete-link" onClick={() => remove(selectedFresh)}><Trash2 size={14}/> ลบนักเรียน</button>
+          </>}
+        </section>
+      </div>
+      <footer>Classroom Student Manager <span>ข้อมูลบันทึกผ่าน PostgreSQL</span></footer>
     </main>
-  );
+
+    {modal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setModal(false)}><form className="modal" onSubmit={save}><div className="modal-head"><div><h2>{editing ? "แก้ไขข้อมูลนักเรียน" : "เพิ่มนักเรียนใหม่"}</h2><p>กรอกข้อมูลพื้นฐานและแพ็กเกจเริ่มต้น</p></div><button type="button" className="icon-btn" onClick={() => setModal(false)}><X/></button></div>
+      <div className="form-grid"><label>ชื่อ<input required value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} placeholder="ชื่อจริง"/></label><label>นามสกุล<input required value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} placeholder="นามสกุล"/></label><label>ชื่อเล่น<input value={form.nickname} onChange={(e) => setForm({ ...form, nickname: e.target.value })} placeholder="ชื่อเล่น"/></label><label>อายุ (ปี)<input min="0" type="number" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })}/></label><label className="full-field">ลิงก์รูปโปรไฟล์<input type="url" value={form.photo_url} onChange={(e) => setForm({ ...form, photo_url: e.target.value })} placeholder="https://..."/><small>ใส่ URL รูปภาพที่เปิดดูได้สาธารณะ</small></label>
+      {!editing && <label className="full-field">แพ็กเกจเริ่มต้น<select value={packageForm.package_type} onChange={(e) => setPackageForm({ ...packageForm, package_type: e.target.value })}>{PACKAGE_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}</div>
+      <div className="modal-actions"><button type="button" className="secondary" onClick={() => setModal(false)}>ยกเลิก</button><button className="primary" disabled={busy}>{busy ? "กำลังบันทึก..." : "บันทึกข้อมูล"}</button></div></form></div>}
+
+    {packageModal && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setPackageModal(false)}><form className="modal" onSubmit={renewPackage}><div className="modal-head"><div><h2>ซื้อ / ต่อแพ็กเกจ</h2><p>{selectedFresh?.first_name} {selectedFresh?.last_name}</p></div><button type="button" className="icon-btn" onClick={() => setPackageModal(false)}><X/></button></div>
+      <div className="form-grid"><label className="full-field">แพ็กเกจใหม่<select value={packageForm.package_type} onChange={(e) => setPackageForm({ ...packageForm, package_type: e.target.value })}>{PACKAGE_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><label className="full-field">วิธีต่อแพ็กเกจ<select value={packageForm.renewal_mode} onChange={(e) => setPackageForm({ ...packageForm, renewal_mode: e.target.value })}><option value="restart">เริ่มใหม่ (ไม่สะสมของเดิม)</option><option value="accumulate">สะสมจากแพ็กเกจเดิม</option></select></label></div>
+      <p className="form-hint">การสะสมจะยกยอดครั้งเรียนและต่อวันหมดอายุเมื่อเป็นแพ็กเกจแบบจำกัดครั้งเหมือนกัน หรือขยายวันหมดอายุเมื่อเป็น Unlimited เหมือนกัน หากเปลี่ยนประเภท ระบบจะเริ่มแพ็กเกจใหม่โดยไม่แปลงครั้งเรียนเป็นเวลา</p>
+      <div className="modal-actions"><button type="button" className="secondary" onClick={() => setPackageModal(false)}>ยกเลิก</button><button className="primary" disabled={busy}>{busy ? "กำลังบันทึก..." : "ยืนยันแพ็กเกจ"}</button></div></form></div>}
+  </div>;
 }
