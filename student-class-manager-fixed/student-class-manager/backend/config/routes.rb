@@ -1,0 +1,10 @@
+Rails.application.routes.draw do
+  get "/up", to: proc { [200, {}, ["ok"]] }
+  namespace :api do
+    resources :students do
+      post :check_in, on: :member
+      get :attendances, on: :member
+    end
+    post "/attendances/:id/undo", to: "attendances#undo"
+  end
+end
