@@ -260,7 +260,7 @@ export default function App() {
         </section>
         <section className="panel detail">
           {!selectedFresh ? <div className="empty detail-empty"><div className="empty-icon"><GraduationCap size={30}/></div><h2>เลือกนักเรียน</h2><p>เลือกชื่อจากรายการด้านซ้ายเพื่อดูข้อมูลและประวัติการเข้าเรียน</p></div> : <>
-            <div className="panel-head"><div className="profile-heading"><div className="avatar large">{selectedFresh.photo_url ? <img src={selectedFresh.photo_url} alt=""/> : <>{selectedFresh.first_name?.[0]}{selectedFresh.last_name?.[0]}</>}</div><div><div className="eyebrow">STUDENT PROFILE</div><h2>{selectedFresh.nickname ? `${selectedFresh.nickname} · ` : ""}{selectedFresh.first_name} {selectedFresh.last_name}</h2><p>{selectedFresh.age ? `อายุ ${selectedFresh.age} ปี` : "ไม่ระบุอายุ"}</p></div></div><button className="icon-btn" title="แก้ไขข้อมูล" onClick={() => startEdit(selectedFresh)}><Pencil size={17}/></button></div>
+            <div className="panel-head"><div className="profile-heading"><div className="avatar large photo-preview">{selectedFresh.photo_url ? <img src={selectedFresh.photo_url} alt=""/> : <>{selectedFresh.first_name?.[0]}{selectedFresh.last_name?.[0]}</>}</div><div><div className="eyebrow">STUDENT PROFILE</div><h2>{selectedFresh.nickname ? `${selectedFresh.nickname} · ` : ""}{selectedFresh.first_name} {selectedFresh.last_name}</h2><p>{selectedFresh.age ? `อายุ ${selectedFresh.age} ปี` : "ไม่ระบุอายุ"}</p></div></div><button className="icon-btn" title="แก้ไขข้อมูล" onClick={() => startEdit(selectedFresh)}><Pencil size={17}/></button></div>
             <div className="balance"><span>แพ็กเกจปัจจุบัน</span><div><strong className="package-title">{selectedFresh.package_label || "ยังไม่มีแพ็กเกจ"}</strong></div><div className="package-dates"><span>เริ่ม {dateText(currentPackage?.starts_on)}</span><span>หมดอายุ {dateText(currentPackage?.expires_on)}</span></div><div className="balance-count"><strong>{selectedFresh.unlimited ? "∞" : selectedFresh.remaining_sessions}</strong><small>{selectedFresh.unlimited ? "เข้าเรียนไม่จำกัด" : "ครั้งคงเหลือ"}</small></div>{!selectedFresh.unlimited && <div className="progress"><i style={{ width: `${Math.min(100, (selectedFresh.remaining_sessions / Math.max(1, currentPackage?.total_sessions || 8)) * 100)}%` }}/></div>}</div>
             <button className="checkin" disabled={!selectedFresh.unlimited && selectedFresh.remaining_sessions <= 0} onClick={() => checkIn(selectedFresh)}><Check size={18}/> เช็กชื่อเข้าเรียน <span>{selectedFresh.unlimited ? "ไม่หักครั้งเรียน" : "หัก 1 ครั้ง"}</span></button>
             <button className="renew-button" onClick={() => { setPackageForm({ package_type: "8_sessions_1_month", renewal_mode: "restart" }); setPackageModal(true); }}><PackagePlus size={17}/> ซื้อ / ต่อแพ็กเกจ</button>
@@ -281,7 +281,7 @@ export default function App() {
         <div className="full-field">
           <label>รูปโปรไฟล์นักเรียน</label>
           <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 8 }}>
-            <div className="avatar large">
+            <div className="avatar large photo-preview">
               {(photoPreview || form.photo_url) ? (
                 <img src={photoPreview || form.photo_url} alt="Preview" />
               ) : (
