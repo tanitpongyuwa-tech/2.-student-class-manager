@@ -425,7 +425,7 @@ export default function App() {
 
       {selectedReceipt && (
         <div className="modal-backdrop" onClick={() => setSelectedReceipt(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal receipt-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h2>ใบเสร็จรับเงิน</h2>
               <button
@@ -438,69 +438,118 @@ export default function App() {
             </div>
 
             <div className="receipt-paper">
-              <div className="receipt-header">
-                <h2>ใบเสร็จรับเงิน</h2>
-                <p>CLASSROOM</p>
-              </div>
-
-              <div className="receipt-detail">
-                <p>เลขที่: <b>{selectedReceipt.receipt_number}</b></p>
-                <p>วันที่: {dateText(selectedReceipt.issued_on)}</p>
-                <p>นักเรียน: {selectedFresh.first_name} {selectedFresh.last_name}</p>
-              </div>
-
-              <hr />
-
-              <div className="receipt-line">
-                <span>{selectedReceipt.package_label}</span>
-                <b>฿{Number(selectedReceipt.package_price).toLocaleString("th-TH")}</b>
-              </div>
-
-              {selectedReceipt.registration_fee_charged && (
-                <div className="receipt-line">
-                  <span>ค่าสมัครแรกเข้า</span>
-                  <b>฿{Number(selectedReceipt.registration_fee).toLocaleString("th-TH")}</b>
+              <div className="receipt-inner">
+                <div className="receipt-header">
+                  <p className="receipt-brand">TAEKWONDO</p>
+                  <h2>ใบเสร็จรับเงิน</h2>
+                  <span>RECEIPT</span>
                 </div>
-              )}
 
-              {selectedReceipt.uniform_charged && (
-                <>
-                  <div className="receipt-line">
-                    <span>ค่าเครื่องแบบ</span>
-                    <b>฿{Number(selectedReceipt.uniform_price).toLocaleString("th-TH")}</b>
+                <div className="receipt-gold-line" />
+
+                <div className="receipt-meta">
+                  <div>
+                    <span>เลขที่ใบเสร็จ</span>
+                    <b>{selectedReceipt.receipt_number}</b>
+                  </div>
+                  <div>
+                    <span>วันที่รับเงิน</span>
+                    <b>{dateText(selectedReceipt.issued_on)}</b>
+                  </div>
+                  <div>
+                    <span>ผู้ประกอบการ</span>
+                    <b>CLASSROOM</b>
+                  </div>
+                </div>
+
+                <div className="receipt-customer">
+                  <p>ได้รับเงินจากผู้ปกครอง</p>
+                  <h3>
+                    {selectedFresh.first_name} {selectedFresh.last_name}
+                  </h3>
+                  <p className="receipt-student">
+                    นักเรียน: {selectedFresh.first_name} {selectedFresh.last_name}
+                  </p>
+                </div>
+
+                <div className="receipt-table">
+                  <div className="receipt-table-head">
+                    <span>รายการ</span>
+                    <span>จำนวนเงิน (บาท)</span>
                   </div>
 
-                  {Number(selectedReceipt.uniform_discount) > 0 && (
-                    <div className="receipt-line discount">
-                      <span>ส่วนลดเครื่องแบบ</span>
-                      <b>-฿{Number(selectedReceipt.uniform_discount).toLocaleString("th-TH")}</b>
+                  <div className="receipt-table-row">
+                    <span>{selectedReceipt.package_label}</span>
+                    <b>{Number(selectedReceipt.package_price).toLocaleString("th-TH", { minimumFractionDigits: 2 })}</b>
+                  </div>
+
+                  {selectedReceipt.registration_fee_charged && (
+                    <div className="receipt-table-row">
+                      <span>ค่าสมัครแรกเข้า</span>
+                      <b>{Number(selectedReceipt.registration_fee).toLocaleString("th-TH", { minimumFractionDigits: 2 })}</b>
                     </div>
                   )}
-                </>
-              )}
 
-              <hr />
+                  {selectedReceipt.uniform_charged && (
+                    <div className="receipt-table-row">
+                      <span>ค่าเครื่องแบบ</span>
+                      <b>{Number(selectedReceipt.uniform_price).toLocaleString("th-TH", { minimumFractionDigits: 2 })}</b>
+                    </div>
+                  )}
 
-              <div className="receipt-total">
-                <span>ยอดรวมทั้งสิ้น</span>
-                <strong>฿{Number(selectedReceipt.total_amount).toLocaleString("th-TH")}</strong>
+                  {Number(selectedReceipt.uniform_discount) > 0 && (
+                    <div className="receipt-table-row receipt-discount">
+                      <span>ส่วนลดเครื่องแบบ</span>
+                      <b>-{Number(selectedReceipt.uniform_discount).toLocaleString("th-TH", { minimumFractionDigits: 2 })}</b>
+                    </div>
+                  )}
+                </div>
+
+                <div className="receipt-total">
+                  <span>รวมทั้งสิ้น</span>
+                  <strong>
+                    {Number(selectedReceipt.total_amount).toLocaleString("th-TH", {
+                      minimumFractionDigits: 2,
+                    })}
+                  </strong>
+                </div>
+
+                <p className="receipt-total-note">
+                  (สองพันเก้าร้อยบาทถ้วน)
+                </p>
+
+                <div className="receipt-payment">
+                  <p>วิธีชำระเงิน: โอนเงิน / เงินสด</p>
+                  <p className="receipt-paid">สถานะ: ชำระเงินเรียบร้อยแล้ว</p>
+                </div>
+
+                <div className="receipt-footer">
+                  <p>หมายเหตุ: เอกสารนี้เป็นหลักฐานการรับเงิน</p>
+                  <p>ขอบคุณที่ไว้วางใจให้เราดูแลการเรียนรู้ ❤️</p>
+                </div>
               </div>
-
-              <p className="receipt-thanks">ขอบคุณที่ไว้วางใจให้เราดูแลการเรียนรู้ ❤️</p>
             </div>
 
             <div className="modal-actions">
-              <button type="button" className="primary" onClick={() => window.print()}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => window.print()}
+              >
                 พิมพ์ / บันทึก PDF
               </button>
-              <button type="button" className="secondary" onClick={() => setSelectedReceipt(null)}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setSelectedReceipt(null)}
+              >
                 ปิด
               </button>
             </div>
           </div>
         </div>
       )}
-
+      
       <footer>Classroom Student Manager <span>ข้อมูลบันทึกผ่าน PostgreSQL</span></footer>
     </main>
 

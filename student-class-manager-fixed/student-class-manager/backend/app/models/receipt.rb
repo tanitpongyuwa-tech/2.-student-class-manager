@@ -13,6 +13,9 @@ class Receipt < ApplicationRecord
   def generate_receipt_number
     return if receipt_number.present?
 
-    self.receipt_number = "RC#{Time.current.strftime('%Y%m%d')}-#{SecureRandom.hex(3).upcase}"
+    number = ActiveRecord::Base.connection
+      .select_value("SELECT nextval('receipt_number_seq')")
+
+    self.receipt_number = format("RCT-%06d", number)
   end
 end
