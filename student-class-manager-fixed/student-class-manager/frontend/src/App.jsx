@@ -1,6 +1,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Search, Plus, Users, AlertTriangle, Check, RotateCcw, Pencil, Trash2, X, CalendarDays, GraduationCap, PackagePlus, Image as ImageIcon } from "lucide-react";
+import { ..., ReceiptText } from "lucide-react";
 
 const API = (import.meta.env.VITE_API_URL || "http://localhost:3000/api").replace(/\/$/, "");
 const PACKAGE_OPTIONS = [
@@ -48,6 +49,8 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [history, setHistory] = useState([]);
   const [packages, setPackages] = useState([]);
+  const [receipts, setReceipts] = useState([]);
+  const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [modal, setModal] = useState(false);
   const [packageModal, setPackageModal] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -112,13 +115,17 @@ export default function App() {
 
   async function openStudent(student) {
     setSelected(student);
+
     try {
-      const [attendances, packageHistory] = await Promise.all([
+      const [attendances, packageHistory, receiptHistory] = await Promise.all([
         request(`/students/${student.id}/attendances`),
         request(`/students/${student.id}/packages`),
+        request(`/students/${student.id}/receipts`),
       ]);
+
       setHistory(attendances);
       setPackages(packageHistory);
+      setReceipts(receiptHistory);
     } catch (e) {
       setError(e.message);
     }
@@ -375,10 +382,123 @@ export default function App() {
               </div>)}
             </div>
 
+            <div className="history-head">
+              <h3>ประวัติใบเสร็จ</h3>
+              <span>{receipts.length} รายการ</span>
+            </div>
+
+            <div className="history-list">
+              {receipts.length === 0 ? (
+                <div className="muted">ยังไม่มีประวัติใบเสร็จ</div>
+              ) : (
+                receipts.map((r) => (
+                  <div
+                    className="history-row"
+                    key={r.id}
+                    onClick={() => setSelectedReceipt(r)}
+                    style={{ cursor: "pointer" }}
+                  >
+                    <div className="history-icon">
+                      <ReceiptText size={17} />
+                    </div>
+
+                    <div className="history-text">
+                      <b>{r.receipt_number}</b>
+                      <small>
+                        {r.package_label} · {dateText(r.issued_on)}
+                      </small>
+                    </div>
+
+                    <span className="pill gray">
+                      ฿{Number(r.total_amount).toLocaleString("th-TH")}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
             <button className="delete-link" onClick={() => remove(selectedFresh)}><Trash2 size={14}/> ลบนักเรียน</button>
           </>}
         </section>
       </div>
+
+      {selectedReceipt && (
+        <div className="modal-backdrop" onClick={() => setSelectedReceipt(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>ใบเสร็จรับเงิน</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setSelectedReceipt(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="receipt-paper">
+              <div className="receipt-header">
+                <h2>ใบเสร็จรับเงิน</h2>
+                <p>CLASSROOM</p>
+              </div>
+
+              <div className="receipt-detail">
+                <p>เลขที่: <b>{selectedReceipt.receipt_number}</b></p>
+                <p>วันที่: {dateText(selectedReceipt.issued_on)}</p>
+                <p>นักเรียน: {selectedFresh.first_name} {selectedFresh.last_name}</p>
+              </div>
+
+              <hr />
+
+              <div className="receipt-line">
+                <span>{selectedReceipt.package_label}</span>
+                <b>฿{Number(selectedReceipt.package_price).toLocaleString("th-TH")}</b>
+              </div>
+
+              {selectedReceipt.registration_fee_charged && (
+                <div className="receipt-line">
+                  <span>ค่าสมัครแรกเข้า</span>
+                  <b>฿{Number(selectedReceipt.registration_fee).toLocaleString("th-TH")}</b>
+                </div>
+              )}
+
+              {selectedReceipt.uniform_charged && (
+                <>
+                  <div className="receipt-line">
+                    <span>ค่าเครื่องแบบ</span>
+                    <b>฿{Number(selectedReceipt.uniform_price).toLocaleString("th-TH")}</b>
+                  </div>
+
+                  {Number(selectedReceipt.uniform_discount) > 0 && (
+                    <div className="receipt-line discount">
+                      <span>ส่วนลดเครื่องแบบ</span>
+                      <b>-฿{Number(selectedReceipt.uniform_discount).toLocaleString("th-TH")}</b>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <hr />
+
+              <div className="receipt-total">
+                <span>ยอดรวมทั้งสิ้น</span>
+                <strong>฿{Number(selectedReceipt.total_amount).toLocaleString("th-TH")}</strong>
+              </div>
+
+              <p className="receipt-thanks">ขอบคุณที่ไว้วางใจให้เราดูแลการเรียนรู้ ❤️</p>
+            </div>
+
+            <div className="modal-actions">
+              <button type="button" className="primary" onClick={() => window.print()}>
+                พิมพ์ / บันทึก PDF
+              </button>
+              <button type="button" className="secondary" onClick={() => setSelectedReceipt(null)}>
+                ปิด
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <footer>Classroom Student Manager <span>ข้อมูลบันทึกผ่าน PostgreSQL</span></footer>
     </main>

@@ -1,6 +1,7 @@
 class StudentPackage < ApplicationRecord
   belongs_to :student
   has_many :attendances, dependent: :restrict_with_error
+  has_many :receipts, dependent: :restrict_with_error
 
   PACKAGE_TYPES = {
     "8_sessions_1_month" => { sessions: 8, months: 1, label: "8 ครั้ง / 1 เดือน" },

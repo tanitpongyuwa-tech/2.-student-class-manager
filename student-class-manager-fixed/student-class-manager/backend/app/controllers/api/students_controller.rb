@@ -12,6 +12,8 @@ module Api
 
     def create
       student = Student.new(student_params)
+      student.registration_fee_due = true
+      
       if student.save
         render json: student, status: :created
       else

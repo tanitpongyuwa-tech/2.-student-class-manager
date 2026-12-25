@@ -1,3 +1,4 @@
+
 module Api
   class StudentPackagesController < ApplicationController
     before_action :set_student
@@ -9,12 +10,18 @@ module Api
     def create
       type = params.require(:package_type)
       definition = StudentPackage::PACKAGE_TYPES[type]
-      return render json: { error: "ไม่รู้จักแพ็กเกจนี้" }, status: :unprocessable_entity unless definition && type != "legacy"
+
+      return render json: { error: "ไม่รู้จักแพ็กเกจนี้" },
+                    status: :unprocessable_entity unless definition && type != "legacy"
 
       mode = params[:renewal_mode].presence || "restart"
-      return render json: { error: "รูปแบบการต่อแพ็กเกจไม่ถูกต้อง" }, status: :unprocessable_entity unless %w[restart accumulate].include?(mode)
+
+      return render json: { error: "รูปแบบการต่อแพ็กเกจไม่ถูกต้อง" },
+                    status: :unprocessable_entity unless %w[restart accumulate].include?(mode)
 
       package = nil
+      receipt = nil
+
       @student.with_lock do
         old = @student.current_package
         carry_sessions = 0
@@ -36,9 +43,12 @@ module Api
         end
 
         old.update!(status: "replaced") if old
+
         expires_on = expires_base.advance(months: definition[:months])
         expires_on -= 1.day unless extending_same_kind
+
         total = definition[:sessions].nil? ? nil : definition[:sessions] + carry_sessions
+
         package = @student.student_packages.create!(
           package_type: type,
           total_sessions: total,
@@ -48,11 +58,32 @@ module Api
           status: "active",
           renewal_mode: mode
         )
-        @student.update!(remaining_sessions: package.unlimited? ? 0 : package.remaining_sessions)
+
+        @student.update!(
+          remaining_sessions: package.unlimited? ? 0 : package.remaining_sessions
+        )
+
+        receipt = ReceiptCreator.new(
+          student: @student,
+          student_package: package,
+          charge_uniform: params[:charge_uniform],
+          new_student: @student.registration_fee_due
+        ).call
+
+        if @student.registration_fee_due
+          @student.update!(registration_fee_due: false)
+        end
       end
-      render json: { student: @student.reload, package: package }, status: :created
+
+      render json: {
+        student: @student.reload,
+        package: package,
+        receipt: receipt
+      }, status: :created
+
     rescue ActiveRecord::RecordInvalid => e
-      render json: { errors: e.record.errors.full_messages }, status: :unprocessable_entity
+      render json: { errors: e.record.errors.full_messages },
+             status: :unprocessable_entity
     end
 
     private
