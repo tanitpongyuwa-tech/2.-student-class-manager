@@ -55,6 +55,7 @@ export default function App() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(blank);
   const [packageForm, setPackageForm] = useState({ package_type: "8_sessions_1_month", renewal_mode: "restart" });
+  const [chargeUniform, setChargeUniform] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [photoFile, setPhotoFile] = useState(null);
@@ -187,6 +188,7 @@ export default function App() {
           body: JSON.stringify({
             package_type: packageForm.package_type,
             renewal_mode: "restart",
+            charge_uniform: chargeUniform,
           }),
         });
       }
@@ -537,6 +539,26 @@ export default function App() {
           </div>
 
           {!editing && <label className="full-field">แพ็กเกจเริ่มต้น<select value={packageForm.package_type} onChange={(e) => setPackageForm({ ...packageForm, package_type: e.target.value })}>{PACKAGE_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
+          {!editing && (
+            <label className="full-field" style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              cursor: "pointer",
+              marginTop: 8
+            }}>
+              <input
+                type="checkbox"
+                checked={chargeUniform}
+                onChange={(e) => setChargeUniform(e.target.checked)}
+                style={{ width: 18, height: 18 }}
+              />
+              ซื้อชุดนักเรียน (+1,500 บาท)
+              {packageForm.package_type.endsWith("_3_months") && (
+                <span style={{ color: "#26945d" }}>ลด 300 บาท</span>
+              )}
+            </label>
+          )}
         </div>
 
         <div className="modal-actions">
