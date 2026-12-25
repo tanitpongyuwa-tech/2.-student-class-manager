@@ -1,7 +1,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Users, AlertTriangle, Check, RotateCcw, Pencil, Trash2, X, CalendarDays, GraduationCap, PackagePlus, Image as ImageIcon } from "lucide-react";
-import { ..., ReceiptText } from "lucide-react";
+import { Search, Plus, Users, AlertTriangle, Check, RotateCcw, Pencil, Trash2, X, CalendarDays, GraduationCap, PackagePlus, Image as ImageIcon, ReceiptText } from "lucide-react";
 
 const API = (import.meta.env.VITE_API_URL || "http://localhost:3000/api").replace(/\/$/, "");
 const PACKAGE_OPTIONS = [
