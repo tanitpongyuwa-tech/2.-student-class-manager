@@ -82,8 +82,13 @@ module Api
       }, status: :created
 
     rescue ActiveRecord::RecordInvalid => e
+      Rails.logger.error("PACKAGE ERROR: #{e.full_message}")
       render json: { errors: e.record.errors.full_messages },
-             status: :unprocessable_entity
+            status: :unprocessable_entity
+    rescue StandardError => e
+      Rails.logger.error("PACKAGE ERROR: #{e.full_message}")
+      render json: { error: e.message },
+            status: :internal_server_error
     end
 
     private
