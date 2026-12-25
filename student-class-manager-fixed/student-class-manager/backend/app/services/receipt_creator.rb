@@ -14,7 +14,7 @@ class ReceiptCreator
   def initialize(student:, student_package:, charge_uniform: false, new_student: false)
     @student = student
     @student_package = student_package
-    @charge_uniform = ActiveModel::Type::Boolean.new.cast(charge_uniform)
+    @charge_uniform = !!ActiveModel::Type::Boolean.new.cast(charge_uniform)
     @new_student = ActiveModel::Type::Boolean.new.cast(new_student)
   end
 
