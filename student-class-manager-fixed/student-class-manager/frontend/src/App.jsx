@@ -56,6 +56,7 @@ export default function App() {
   const [form, setForm] = useState(blank);
   const [packageForm, setPackageForm] = useState({ package_type: "8_sessions_1_month", renewal_mode: "restart" });
   const [chargeUniform, setChargeUniform] = useState(false);
+  const [uniformDiscountPercent, setUniformDiscountPercent] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [photoFile, setPhotoFile] = useState(null);
@@ -132,7 +133,7 @@ export default function App() {
   }
 
   const filtered = useMemo(() => students.filter((s) => {
-    const matchesQuery = `${s.first_name} ${s.last_name} ${s.nickname || ""} ${s.school || ""}`.toLowerCase().includes(query.toLowerCase());
+    const matchesQuery = `${s.student_code || ""} ${s.first_name} ${s.last_name} ${s.nickname || ""} ${s.school || ""}`.toLowerCase().includes(query.toLowerCase());
     const matchesStatus = statusFilter === "all" || (s.status || "active") === statusFilter;
     return matchesQuery && matchesStatus;
   }), [students, query, statusFilter]);
@@ -146,6 +147,8 @@ export default function App() {
     setForm(blank);
     setPackageForm({ package_type: "8_sessions_1_month", renewal_mode: "restart" });
     setModal(true);
+    setChargeUniform(false);
+    setUniformDiscountPercent(0);
   }
 
   function startEdit(s) {
@@ -189,6 +192,7 @@ export default function App() {
             package_type: packageForm.package_type,
             renewal_mode: "restart",
             charge_uniform: chargeUniform,
+            uniform_discount_percent: uniformDiscountPercent,
           }),
         });
       }
@@ -244,7 +248,14 @@ export default function App() {
     setError("");
 
     try {
-      await request(`/students/${selected.id}/packages`, { method: "POST", body: JSON.stringify(packageForm) });
+      await request(`/students/${selected.id}/packages`, {
+        method: "POST",
+        body: JSON.stringify({
+          ...packageForm,
+          charge_uniform: chargeUniform,
+          uniform_discount_percent: uniformDiscountPercent,
+        }),
+      });
       setPackageModal(false);
       await load();
       await openStudent(await request(`/students/${selected.id}`));
@@ -331,6 +342,9 @@ export default function App() {
                 <div>
                   <div className="eyebrow">STUDENT PROFILE</div>
                   <h2>{selectedFresh.nickname ? `${selectedFresh.nickname} · ` : ""}{selectedFresh.first_name} {selectedFresh.last_name}</h2>
+                  <p>
+                    รหัสนักเรียน: <b>{selectedFresh.student_code || "ไม่มีรหัส"}</b>
+                  </p>
                   <p>{selectedFresh.age ? `อายุ ${selectedFresh.age} ปี` : "ไม่ระบุอายุ"}</p>
                   <span className={`pill ${(selectedFresh.status || "active") === "active" ? "green" : "gray"}`}>{(selectedFresh.status || "active") === "active" ? "Active" : "Inactive"}</span>
                 </div>
@@ -357,7 +371,14 @@ export default function App() {
               <span>{(selectedFresh.status || "active") !== "active" ? "Inactive" : selectedFresh.unlimited ? "ไม่หักครั้งเรียน" : "หัก 1 ครั้ง"}</span>
             </button>
 
-            <button className="renew-button" onClick={() => { setPackageForm({ package_type: "8_sessions_1_month", renewal_mode: "restart" }); setPackageModal(true); }}><PackagePlus size={17}/> ซื้อ / ต่อแพ็กเกจ</button>
+            <button className="renew-button" onClick={() => {
+              setPackageForm({ package_type: "8_sessions_1_month", renewal_mode: "restart" });
+              setChargeUniform(false);
+              setUniformDiscountPercent(0);
+              setPackageModal(true);
+            }}>
+              <PackagePlus size={17}/> ซื้อ / ต่อแพ็กเกจ
+            </button>
 
             <div className="history-head"><h3>ประวัติการเข้าเรียน</h3><span>{history.filter((a) => !a.voided_at).length} ครั้ง</span></div>
             <div className="history-list">
@@ -492,14 +513,19 @@ export default function App() {
 
                   {selectedReceipt.uniform_charged && (
                     <div className="receipt-table-row">
-                      <span>ค่าเครื่องแบบ</span>
+                      <span>ค่าชุดเทควันโด</span>
                       <b>{Number(selectedReceipt.uniform_price).toLocaleString("th-TH", { minimumFractionDigits: 2 })}</b>
                     </div>
                   )}
 
                   {Number(selectedReceipt.uniform_discount) > 0 && (
                     <div className="receipt-table-row receipt-discount">
-                      <span>ส่วนลดเครื่องแบบ</span>
+                      <span>
+                        ส่วนลดค่าชุดเทควันโด
+                        {Number(selectedReceipt.uniform_discount_percent) > 0
+                          ? ` (${selectedReceipt.uniform_discount_percent}%)`
+                          : ""}
+                      </span>
                       <b>-{Number(selectedReceipt.uniform_discount).toLocaleString("th-TH", { minimumFractionDigits: 2 })}</b>
                     </div>
                   )}
@@ -525,7 +551,7 @@ export default function App() {
 
                 <div className="receipt-footer">
                   <p>หมายเหตุ: เอกสารนี้เป็นหลักฐานการรับเงิน</p>
-                  <p>ขอบคุณที่ไว้วางใจให้เราดูแลการเรียนรู้ ❤️</p>
+                  <p>ขอบคุณที่ไว้วางใจให้เราดูแล ❤️</p>
                 </div>
               </div>
             </div>
@@ -589,6 +615,7 @@ export default function App() {
 
           {!editing && <label className="full-field">แพ็กเกจเริ่มต้น<select value={packageForm.package_type} onChange={(e) => setPackageForm({ ...packageForm, package_type: e.target.value })}>{PACKAGE_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
           {!editing && (
+          <>
             <label className="full-field" style={{
               display: "flex",
               alignItems: "center",
@@ -599,15 +626,32 @@ export default function App() {
               <input
                 type="checkbox"
                 checked={chargeUniform}
-                onChange={(e) => setChargeUniform(e.target.checked)}
+                onChange={(e) => {
+                  setChargeUniform(e.target.checked);
+                  if (!e.target.checked) setUniformDiscountPercent(0);
+                }}
                 style={{ width: 18, height: 18 }}
               />
               ซื้อชุดนักเรียน (+1,500 บาท)
-              {packageForm.package_type.endsWith("_3_months") && (
-                <span style={{ color: "#26945d" }}>ลด 300 บาท</span>
-              )}
             </label>
-          )}
+
+            {chargeUniform && (
+              <label className="full-field">
+                ส่วนลดค่าชุด
+                <select
+                  value={uniformDiscountPercent}
+                  onChange={(e) => setUniformDiscountPercent(Number(e.target.value))}
+                >
+                  {[0, 10, 20, 30, 40, 50].map((percent) => (
+                    <option key={percent} value={percent}>
+                      {percent === 0 ? "ไม่ลด" : `ลด ${percent}%`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </>
+        )}
         </div>
 
         <div className="modal-actions">
@@ -626,6 +670,39 @@ export default function App() {
         <div className="form-grid">
           <label className="full-field">แพ็กเกจใหม่<select value={packageForm.package_type} onChange={(e) => setPackageForm({ ...packageForm, package_type: e.target.value })}>{PACKAGE_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
           <label className="full-field">วิธีต่อแพ็กเกจ<select value={packageForm.renewal_mode} onChange={(e) => setPackageForm({ ...packageForm, renewal_mode: e.target.value })}><option value="restart">เริ่มใหม่ (ไม่สะสมของเดิม)</option><option value="accumulate">สะสมจากแพ็กเกจเดิม</option></select></label>
+          <label className="full-field" style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            cursor: "pointer"
+          }}>
+            <input
+              type="checkbox"
+              checked={chargeUniform}
+              onChange={(e) => {
+                setChargeUniform(e.target.checked);
+                if (!e.target.checked) setUniformDiscountPercent(0);
+              }}
+              style={{ width: 18, height: 18 }}
+            />
+            ซื้อชุดนักเรียน (+1,500 บาท)
+          </label>
+
+          {chargeUniform && (
+            <label className="full-field">
+              ส่วนลดค่าชุด
+              <select
+                value={uniformDiscountPercent}
+                onChange={(e) => setUniformDiscountPercent(Number(e.target.value))}
+              >
+                {[0, 10, 20, 30, 40, 50].map((percent) => (
+                  <option key={percent} value={percent}>
+                    {percent === 0 ? "ไม่ลด" : `ลด ${percent}%`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <p className="form-hint">การสะสมจะยกยอดครั้งเรียนและต่อวันหมดอายุเมื่อเป็นแพ็กเกจแบบจำกัดครั้งเหมือนกัน หรือขยายวันหมดอายุเมื่อเป็น Unlimited เหมือนกัน หากเปลี่ยนประเภท ระบบจะเริ่มแพ็กเกจใหม่โดยไม่แปลงครั้งเรียนเป็นเวลา</p>
         <div className="modal-actions">

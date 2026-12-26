@@ -67,6 +67,7 @@ module Api
           student: @student,
           student_package: package,
           charge_uniform: params[:charge_uniform],
+          uniform_discount_percent: params[:uniform_discount_percent],
           new_student: @student.registration_fee_due
         ).call
 

@@ -1,6 +1,7 @@
 module Api
   class StudentsController < ApplicationController
     before_action :set_student, only: %i[show update destroy check_in attendances]
+    before_action :expire_due_packages, only: %i[index show check_in attendances]
 
     def index
       render json: Student.includes(:student_packages).order(:first_name, :last_name)
@@ -68,6 +69,10 @@ module Api
     end
 
     private
+
+    def expire_due_packages
+      StudentPackage.expire_due!
+    end
 
     def set_student
       @student = Student.find(params[:id])

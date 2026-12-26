@@ -11,6 +11,32 @@ class StudentPackage < ApplicationRecord
     "legacy" => { sessions: nil, months: nil, label: "แพ็กเกจเดิม" }
   }.freeze
 
+  def self.expire_due!
+    transaction do
+      expired = where(status: "active")
+                .where("expires_on < ?", Date.current)
+
+      student_ids = expired.distinct.pluck(:student_id)
+
+      expired.update_all(
+        status: "expired",
+        remaining_sessions: 0,
+        updated_at: Time.current
+      )
+
+      student_ids.each do |student_id|
+        student = Student.find_by(id: student_id)
+        next unless student
+
+        current = student.current_package
+
+        student.update_columns(
+          remaining_sessions: current&.remaining_sessions || 0
+        )
+      end
+    end
+  end
+
   validates :package_type, inclusion: { in: PACKAGE_TYPES.keys }
   validates :status, inclusion: { in: %w[active replaced expired] }
   validates :remaining_sessions, numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
