@@ -324,3 +324,34 @@
     grid-column: auto;
   }
 }
+
+/* Fix modal scrolling on mobile */
+.modal-backdrop {
+  overflow-y: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal {
+  flex-shrink: 0;
+  margin: auto 0;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 600px) {
+  .modal-backdrop {
+    padding: 12px;
+    align-items: flex-start;
+  }
+
+  .modal {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    margin: 0;
+    padding-bottom: 24px;
+  }
+}
